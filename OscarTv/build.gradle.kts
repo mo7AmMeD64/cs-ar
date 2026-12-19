@@ -23,7 +23,10 @@ cloudstream {
 
 dependencies {
     implementation("com.fasterxml.jackson.core:jackson-annotations:2.17.2")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.preference:preference-ktx:1.2.1")
+    implementation("com.google.android.material:material:1.12.0")
 }
 
 android {

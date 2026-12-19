@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.fragment.app.FragmentActivity
 import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 
@@ -82,7 +83,7 @@ class OscarTvPlugin : Plugin() {
 
                 val dlg = AlertDialog.Builder(ctx).create()
 
-                fun bigButton(label: String, colors: IntArray, url: String): Button =
+                fun actionButton(label: String, colors: IntArray, action: () -> Unit): Button =
                     Button(ctx).apply {
                         text = label
                         setTextColor(Color.WHITE)
@@ -94,11 +95,22 @@ class OscarTvPlugin : Plugin() {
                         layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 48)
                         ).apply { bottomMargin = dp(ctx, 10) }
-                        setOnClickListener { open(ctx, url); dlg.dismiss() }
+                        setOnClickListener { action(); dlg.dismiss() }
                     }
+
+                fun bigButton(label: String, colors: IntArray, url: String): Button =
+                    actionButton(label, colors) { open(ctx, url) }
 
                 card.addView(bigButton("✈️  قناة التليجرام", intArrayOf(0xFF2AABEE.toInt(), 0xFF1D86C9.toInt()), TELEGRAM))
                 card.addView(bigButton("💚  تبرع لنا", intArrayOf(0xFF1FBF75.toInt(), 0xFF0E9F5D.toInt()), DONATE))
+
+                if (ctx is FragmentActivity) {
+                    card.addView(
+                        actionButton("⚙️  الفئات", intArrayOf(0xFF5B5BD6.toInt(), 0xFF4343B8.toInt())) {
+                            OscarTvSettings().show(ctx.supportFragmentManager, "OscarTvSettings")
+                        }
+                    )
+                }
 
                 card.addView(TextView(ctx).apply {
                     text = "إغلاق"
