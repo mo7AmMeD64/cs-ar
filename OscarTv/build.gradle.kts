@@ -15,5 +15,5 @@ cloudstream {
         "Live",
     )
 
-    iconUrl = "https://raw.githubusercontent.com/Abodabodd/re-3arabi/refs/heads/main/OscarTv/icon.png"
+    iconUrl = "https://raw.githubusercontent.com/mo7AmMeD64/cs-ar/refs/heads/main/OscarTv/icon.png"
 }
