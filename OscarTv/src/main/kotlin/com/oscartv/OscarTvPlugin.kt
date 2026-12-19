@@ -117,8 +117,8 @@ class OscarTvPlugin : Plugin() {
         }
     }
 
-    override fun load() {
-        registerMainAPI(OscarTvProvider())
+    override fun load(context: Context) {
+        registerMainAPI(OscarTvProvider(context))
         openSettings = { ctx -> dialog(ctx) }
     }
 }
