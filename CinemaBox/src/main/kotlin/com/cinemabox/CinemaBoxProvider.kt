@@ -30,6 +30,8 @@ class CinemaBoxProvider : MainAPI() {
 
     companion object {
         private const val PAGE_SIZE = 25
+        private const val COLLECTION_PAGE_SIZE = 20
+        private const val COLLECTION_PREFIX = "collection:"
         private const val MAX_SEARCH_PAGES = 3
         private const val USER_AGENT =
             "Dalvik/2.1.0 (Linux; U; Android 14; 23043RP34G Build/UKQ1.240624.001)"
@@ -122,6 +124,41 @@ class CinemaBoxProvider : MainAPI() {
         return items to totalPages
     }
 
+    /**
+     * Cards of a list response. Looks under the usual keys ("results" / "data" / ...);
+     * sections that wrap their cards in their own "data" array are flattened.
+     */
+    private fun JsonObject.cardList(): List<JsonObject> {
+        for (key in listOf("results", "data", "items", "shows", "posts", "cards", "sections")) {
+            val list = arr(key)?.objects() ?: continue
+            val flat = list.flatMap { el ->
+                val inner = el.arr("data")?.objects()
+                if (el.str("id") == null && inner != null) inner else listOf(el)
+            }
+            if (flat.isNotEmpty()) return flat
+        }
+        return emptyList()
+    }
+
+    /** One page of a collection (shows/collections/{id}/more) -> (cards, hasNextPage). */
+    private suspend fun collectionPage(
+        collectionId: String,
+        page: Int,
+    ): Pair<List<SearchResponse>, Boolean> {
+        val res = apiGet(
+            "shows/collections/$collectionId/more" +
+                "?page_size=$COLLECTION_PAGE_SIZE&page_number=$page"
+        ) ?: return emptyList<SearchResponse>() to false
+
+        val cards = res.cardList()
+        val items = cards.mapNotNull { it.toSearch() }.distinctBy { it.url }
+
+        // Same pagination block as /search; without it, a full page means there may be more.
+        val totalPages = res.obj("pagination")?.str("total_pages")?.toIntOrNull()
+        val hasNext = if (totalPages != null) page < totalPages else cards.size >= COLLECTION_PAGE_SIZE
+        return items to hasNext
+    }
+
     private fun epochMillisToYear(millis: String?): Int? {
         val ms = millis?.toLongOrNull() ?: return null
         val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
@@ -210,6 +247,14 @@ class CinemaBoxProvider : MainAPI() {
         "9" to "برامج تلفزيونية",
         "39" to "كرتون",
         "50" to "رمضان",
+        "collection:6" to "Marvel",
+        "collection:32" to "HBO",
+        "collection:19" to "Top 250 IMDB",
+        "collection:38" to "Studio Ghibli",
+        "collection:11" to "DC",
+        "collection:23" to "Pixar",
+        "collection:25" to "Disney",
+        "collection:27" to "Netflix",
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
@@ -231,6 +276,12 @@ class CinemaBoxProvider : MainAPI() {
             } ?: emptyList()
 
             return newHomePageResponse(lists, false)
+        }
+
+        // Collections: one row each, paged (infinite scroll + "view more" come from the request).
+        if (request.data.startsWith(COLLECTION_PREFIX)) {
+            val (items, hasNext) = collectionPage(request.data.removePrefix(COLLECTION_PREFIX), page)
+            return newHomePageResponse(request, items, hasNext)
         }
 
         // Any other entry is a category id, paged through /search.
