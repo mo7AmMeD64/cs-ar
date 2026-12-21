@@ -1,5 +1,7 @@
 package com.cinemabox
 
+import android.content.Context
+import androidx.preference.PreferenceManager
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
 import com.lagradost.cloudstream3.utils.ExtractorLink
@@ -13,7 +15,7 @@ import java.util.Calendar
 import java.util.TimeZone
 
 
-class CinemaBoxProvider : MainAPI() {
+class CinemaBoxProvider(private val context: Context) : MainAPI() {
 
     override var name = "Cinema Box"
     override var mainUrl = "https://cinema.albox.co"
@@ -239,23 +241,16 @@ class CinemaBoxProvider : MainAPI() {
 
     // ---------------------------------------------------------------- main page
 
-    override val mainPage = mainPageOf(
-        "home" to "الرئيسية",
-        "18" to "أفلام",
-        "20" to "مسلسلات",
-        "8" to "أنمي",
-        "9" to "برامج تلفزيونية",
-        "39" to "كرتون",
-        "50" to "رمضان",
-        "collection:6" to "Marvel",
-        "collection:32" to "HBO",
-        "collection:19" to "Top 250 IMDB",
-        "collection:38" to "Studio Ghibli",
-        "collection:11" to "DC",
-        "collection:23" to "Pixar",
-        "collection:25" to "Disney",
-        "collection:27" to "Netflix",
-    )
+    // Rows come from CinemaBoxRows; the ones switched off in the settings sheet are left out.
+    // If every row is switched off, the home row stays so the screen is never empty.
+    override val mainPage: List<MainPageData>
+        get() {
+            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            val rows = CinemaBoxRows.all
+                .filter { CinemaBoxRows.isEnabled(prefs, it) }
+                .ifEmpty { listOf(CinemaBoxRows.all.first()) }
+            return mainPageOf(*rows.map { it.data to it.title }.toTypedArray())
+        }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         // "home" returns every section of the app home screen in one request.

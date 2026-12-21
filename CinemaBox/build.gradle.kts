@@ -77,3 +77,12 @@ subprojects {
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     }
 }
+
+version = 2
+
+dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
+    implementation("androidx.preference:preference-ktx:1.2.1")
+    implementation("com.google.android.material:material:1.12.0")
+}
