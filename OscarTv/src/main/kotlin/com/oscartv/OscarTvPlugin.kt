@@ -22,7 +22,6 @@ class OscarTvPlugin : Plugin() {
 
     companion object {
         const val TELEGRAM = "https://t.me/fullappk"
-        const val DONATE = "https://creators.sa/x3onq"
 
         private fun dp(ctx: Context, v: Int): Int = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics
@@ -102,7 +101,16 @@ class OscarTvPlugin : Plugin() {
                     actionButton(label, colors) { open(ctx, url) }
 
                 card.addView(bigButton("✈️  قناة التليجرام", intArrayOf(0xFF2AABEE.toInt(), 0xFF1D86C9.toInt()), TELEGRAM))
-                card.addView(bigButton("💚  تبرع لنا", intArrayOf(0xFF1FBF75.toInt(), 0xFF0E9F5D.toInt()), DONATE))
+                card.addView(TextView(ctx).apply {
+                    text = "SUPER QI CARD :\n910176559367"
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setLineSpacing(dp(ctx, 4).toFloat(), 1f)
+                    setTextIsSelectable(true)
+                    setPadding(0, dp(ctx, 4), 0, dp(ctx, 16))
+                })
 
                 if (ctx is FragmentActivity) {
                     card.addView(
