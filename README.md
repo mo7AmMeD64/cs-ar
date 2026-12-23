@@ -87,7 +87,7 @@ iq3
 <h2>💝 ادعمني</h2>
 <p>دعمك يجعلني أستمر في تقديم إضافات أكثر وأكثر 🙏</p>
 <p>
-<a href="https://creators.sa/x3onq">https://creators.sa/x3onq</a>
+<p> سوبر كي : 910176559367</p>
 </p>
 
 <h2>🌙 الروابط الرسمية لـ CloudStream</h2>
