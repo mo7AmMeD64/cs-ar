@@ -74,8 +74,12 @@ class CinemaBoxProvider(private val context: Context) : MainAPI() {
 
     private fun JsonArray.objects(): List<JsonObject> = mapNotNull { it as? JsonObject }
 
-    private suspend fun apiGet(path: String): JsonObject? = try {
-        app.get("$apiUrl/$path", headers = apiHeaders).text.toJsonObject()
+    private fun prefs() = PreferenceManager.getDefaultSharedPreferences(context)
+
+    /** [authenticated] = send the saved login token (only the favorites request needs it). */
+    private suspend fun apiGet(path: String, authenticated: Boolean = false): JsonObject? = try {
+        val headers = if (authenticated) CinemaBoxAuth.authHeaders(prefs(), apiHeaders) else apiHeaders
+        app.get("$apiUrl/$path", headers = headers).text.toJsonObject()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -159,6 +163,22 @@ class CinemaBoxProvider(private val context: Context) : MainAPI() {
         val totalPages = res.obj("pagination")?.str("total_pages")?.toIntOrNull()
         val hasNext = if (totalPages != null) page < totalPages else cards.size >= COLLECTION_PAGE_SIZE
         return items to hasNext
+    }
+
+    /**
+     * مفضلة المستخدم: GET /users يرجع أقساماً، وقسم "Favorites" بنفس شكل بطاقات البحث.
+     * (لا يوجد ترقيم صفحات — كل المفضلة تأتي دفعة واحدة.)
+     */
+    private suspend fun favoriteItems(): List<SearchResponse> {
+        val res = apiGet("users", authenticated = true) ?: return emptyList()
+        val sections = res.arr("sections")?.objects() ?: return emptyList()
+        val favorites = sections.firstOrNull {
+            it.str("title")?.contains(Regex("favorite|المفضل", RegexOption.IGNORE_CASE)) == true
+        } ?: sections.firstOrNull { it.str("section_type") == "normalPoster" }
+        return favorites?.arr("data")?.objects()
+            ?.mapNotNull { it.toSearch() }
+            ?.distinctBy { it.url }
+            ?: emptyList()
     }
 
     private fun epochMillisToYear(millis: String?): Int? {
@@ -246,7 +266,9 @@ class CinemaBoxProvider(private val context: Context) : MainAPI() {
     override val mainPage: List<MainPageData>
         get() {
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            val loggedIn = CinemaBoxAuth.isLoggedIn(prefs)
             val rows = CinemaBoxRows.all
+                .filter { loggedIn || it.data != CinemaBoxRows.FAVORITES }
                 .filter { CinemaBoxRows.isEnabled(prefs, it) }
                 .ifEmpty { listOf(CinemaBoxRows.all.first()) }
             return mainPageOf(*rows.map { it.data to it.title }.toTypedArray())
@@ -271,6 +293,12 @@ class CinemaBoxProvider(private val context: Context) : MainAPI() {
             } ?: emptyList()
 
             return newHomePageResponse(lists, false)
+        }
+
+        // Favorites of the logged-in account: one row, no paging.
+        if (request.data == CinemaBoxRows.FAVORITES) {
+            val items = if (page == 1) favoriteItems() else emptyList()
+            return newHomePageResponse(request, items, false)
         }
 
         // Collections: one row each, paged (infinite scroll + "view more" come from the request).

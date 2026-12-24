@@ -10,6 +10,9 @@ object CinemaBoxRows {
 
     class Row(val data: String, val title: String)
 
+    /** صف المفضلة: يظهر فقط بعد تسجيل الدخول (بيانات الصف = "favorites"). */
+    const val FAVORITES = "favorites"
+
     val sections = listOf(
         Row("home", "الرئيسية"),
         Row("18", "أفلام"),
@@ -21,6 +24,7 @@ object CinemaBoxRows {
     )
 
     val collections = listOf(
+        Row(FAVORITES, "المفضلة"),
         Row("collection:6", "Marvel"),
         Row("collection:32", "HBO"),
         Row("collection:19", "Top 250 IMDB"),
