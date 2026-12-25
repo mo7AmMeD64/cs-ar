@@ -22,6 +22,7 @@ object CinemaBoxAuth {
     private const val KEY_TOKEN = "cinemabox_jwt"
     private const val KEY_NAME = "cinemabox_user_name"
     private const val KEY_EMAIL = "cinemabox_user_email"
+    private const val KEY_IMAGE = "cinemabox_user_image"
     private const val KEY_DEVICE = "cinemabox_device_id"
 
     fun token(prefs: SharedPreferences): String? =
@@ -36,6 +37,10 @@ object CinemaBoxAuth {
         return listOfNotNull(name, email).joinToString(" · ").ifBlank { "—" }
     }
 
+    /** رابط صورة الحساب (إن وُجد). */
+    fun userImage(prefs: SharedPreferences): String? =
+        prefs.getString(KEY_IMAGE, null)?.takeIf { it.isNotBlank() }
+
     /** معرّف جهاز ثابت يُستعمل في تسجيل الدخول وفي طلبات المفضلة. */
     fun deviceId(prefs: SharedPreferences): String {
         prefs.getString(KEY_DEVICE, null)?.takeIf { it.isNotBlank() }?.let { return it }
@@ -45,7 +50,7 @@ object CinemaBoxAuth {
     }
 
     fun logout(prefs: SharedPreferences) {
-        prefs.edit().remove(KEY_TOKEN).remove(KEY_NAME).remove(KEY_EMAIL).apply()
+        prefs.edit().remove(KEY_TOKEN).remove(KEY_NAME).remove(KEY_EMAIL).remove(KEY_IMAGE).apply()
     }
 
     private fun baseHeaders(deviceId: String): Map<String, String> = mapOf(
@@ -97,31 +102,50 @@ object CinemaBoxAuth {
                     }
             }
 
-            // الاسم والإيميل للعرض فقط — إن فشل الطلب لا يهم.
-            var name: String? = null
-            var email: String? = null
-            try {
-                val profile = app.get(
-                    "$API/auth/profile",
-                    headers = baseHeaders(deviceId) + ("Authorization" to jwt),
-                ).text.toJsonObject()
-                name = profile?.str("name") ?: profile?.str("username")
-                email = profile?.str("email")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-
             prefs.edit()
                 .putString(KEY_TOKEN, jwt)
-                .putString(KEY_NAME, name ?: "")
-                .putString(KEY_EMAIL, email ?: userOrEmail.trim())
+                .putString(KEY_NAME, "")
+                .putString(KEY_EMAIL, userOrEmail.trim())
+                .putString(KEY_IMAGE, "")
                 .apply()
+
+            // الاسم والإيميل والصورة للعرض فقط — إن فشل الطلب لا يهم.
+            refreshProfile(prefs)
             null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             "تعذّر الاتصال بالخادم، تحقق من الإنترنت وحاول مرة أخرى"
+        }
+    }
+
+    /**
+     * يجلب الاسم والإيميل وصورة الحساب (GET /auth/profile) ويحفظها.
+     * @return true إذا وصلت بيانات الحساب.
+     */
+    suspend fun refreshProfile(prefs: SharedPreferences): Boolean {
+        val token = token(prefs) ?: return false
+        return try {
+            val profile = app.get(
+                "$API/auth/profile",
+                headers = baseHeaders(deviceId(prefs)) + ("Authorization" to token),
+            ).text.toJsonObject() ?: return false
+
+            val name = profile.str("name") ?: profile.str("username")
+            val email = profile.str("email")
+            val image = profile.str("profile_picture") ?: profile.str("image")
+            if (name == null && email == null && image == null) return false
+
+            prefs.edit()
+                .putString(KEY_NAME, name ?: "")
+                .putString(KEY_EMAIL, email ?: prefs.getString(KEY_EMAIL, "") ?: "")
+                .putString(KEY_IMAGE, image ?: "")
+                .apply()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
         }
     }
 

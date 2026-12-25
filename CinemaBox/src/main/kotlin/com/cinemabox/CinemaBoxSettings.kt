@@ -1,6 +1,9 @@
 package com.cinemabox
 
 import android.app.AlertDialog
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -14,8 +17,10 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
 import androidx.fragment.app.FragmentContainerView
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -27,9 +32,11 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
- * إعدادات CinemaBox: تسجيل الدخول بالإيميل (للمفضلة) + تشغيل / إيقاف كل قسم وكل مجموعة.
+ * إعدادات CinemaBox: تسجيل الدخول بالإيميل (للمفضلة) + ترتيب الصفوف + تشغيل / إيقاف كل قسم وكل مجموعة.
  * المفاتيح تأتي من CinemaBoxRows، ويقرأها CinemaBoxProvider.mainPage.
  */
 class CinemaBoxSettings : BottomSheetDialogFragment() {
@@ -57,11 +64,14 @@ class CinemaBoxSettings : BottomSheetDialogFragment() {
             val account = PreferenceCategory(context).apply { title = "الحساب" }
             screen.addPreference(account)
             if (loggedIn) {
-                account.addPreference(Preference(context).apply {
+                val me = Preference(context).apply {
                     title = "مسجّل الدخول"
                     summary = CinemaBoxAuth.displayName(prefs)
                     isSelectable = false
-                })
+                    isIconSpaceReserved = true
+                }
+                account.addPreference(me)
+                loadAvatar(prefs, me)
                 account.addPreference(Preference(context).apply {
                     title = "تسجيل الخروج"
                     summary = "سيختفي صف المفضلة من الصفحة الرئيسية"
@@ -81,6 +91,18 @@ class CinemaBoxSettings : BottomSheetDialogFragment() {
                     }
                 })
             }
+
+            // ---- الترتيب
+            val order = PreferenceCategory(context).apply { title = "الترتيب" }
+            screen.addPreference(order)
+            order.addPreference(Preference(context).apply {
+                title = "ترتيب الصفوف"
+                summary = "حرّك الأقسام والمجموعات إلى الأعلى أو الأسفل"
+                setOnPreferenceClickListener {
+                    showOrderDialog()
+                    true
+                }
+            })
 
             // ---- الأقسام والمجموعات
             fun addGroup(title: String, rows: List<CinemaBoxRows.Row>) {
@@ -102,6 +124,181 @@ class CinemaBoxSettings : BottomSheetDialogFragment() {
 
             addGroup("الأقسام", CinemaBoxRows.sections)
             addGroup("المجموعات", CinemaBoxRows.collections)
+        }
+
+        /** يحمّل صورة الحساب (ويجلب بيانات الحساب إن لم تكن محفوظة) ويضعها أيقونة دائرية. */
+        private fun loadAvatar(prefs: SharedPreferences, target: Preference) {
+            CoroutineScope(Dispatchers.IO).launch {
+                var url = CinemaBoxAuth.userImage(prefs)
+                if (url == null && CinemaBoxAuth.refreshProfile(prefs)) {
+                    url = CinemaBoxAuth.userImage(prefs)
+                }
+                val bitmap = url?.let { downloadAvatar(it) }
+                activity?.runOnUiThread {
+                    if (!isAdded) return@runOnUiThread
+                    target.summary = CinemaBoxAuth.displayName(prefs)
+                    if (bitmap != null) {
+                        target.icon = RoundedBitmapDrawableFactory.create(resources, bitmap)
+                            .apply { isCircular = true }
+                    }
+                }
+            }
+        }
+
+        /** تنزيل الصورة وقصّها مربعة وتصغيرها (تعمل على خيط الشبكة). */
+        private fun downloadAvatar(url: String): Bitmap? = try {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 14)")
+            }
+            val source = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+            source?.let {
+                val side = minOf(it.width, it.height)
+                val square = Bitmap.createBitmap(it, (it.width - side) / 2, (it.height - side) / 2, side, side)
+                Bitmap.createScaledBitmap(square, 192, 192, true)
+            }
+        } catch (e: Exception) {
+            null
+        }
+
+        /** نافذة ترتيب الصفوف: أسهم ▲ ▼ بجانب كل صف، والحفظ فوري. */
+        private fun showOrderDialog() {
+            val ctx = requireContext()
+            val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
+
+            fun dp(v: Int): Int = (v * ctx.resources.displayMetrics.density + 0.5f).toInt()
+
+            val card = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(22), dp(18), dp(14))
+                background = GradientDrawable().apply {
+                    setColor(0xFF1B1B2F.toInt())
+                    cornerRadius = dp(22).toFloat()
+                }
+            }
+
+            card.addView(TextView(ctx).apply {
+                text = "ترتيب الصفوف"
+                textSize = 19f
+                setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+            })
+            card.addView(TextView(ctx).apply {
+                text = "الترتيب من الأعلى إلى الأسفل كما يظهر في الصفحة الرئيسية"
+                textSize = 12.5f
+                setTextColor(0xFF8A8AA0.toInt())
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, dp(12))
+            })
+
+            val listBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            val scroll = ScrollView(ctx).apply {
+                addView(listBox)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(360)
+                )
+            }
+            card.addView(scroll)
+
+            fun arrow(symbol: String, enabled: Boolean, onClick: () -> Unit): TextView =
+                TextView(ctx).apply {
+                    text = symbol
+                    textSize = 18f
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    alpha = if (enabled) 1f else 0.2f
+                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+                    if (enabled) setOnClickListener { onClick() }
+                }
+
+            fun render() {
+                listBox.removeAllViews()
+                val loggedIn = CinemaBoxAuth.isLoggedIn(prefs)
+                val rows = CinemaBoxRows.ordered(prefs)
+                rows.forEachIndexed { index, row ->
+                    val note = when {
+                        row.data == CinemaBoxRows.FAVORITES && !loggedIn -> "يتطلب تسجيل الدخول"
+                        !CinemaBoxRows.isEnabled(prefs, row) -> "متوقف"
+                        else -> null
+                    }
+
+                    val line = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(12), dp(4), dp(4), dp(4))
+                        background = GradientDrawable().apply {
+                            setColor(0xFF26263F.toInt())
+                            cornerRadius = dp(12).toFloat()
+                        }
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(6) }
+                    }
+
+                    line.addView(TextView(ctx).apply {
+                        text = "${index + 1}"
+                        textSize = 13f
+                        setTextColor(0xFF8A8AA0.toInt())
+                        layoutParams = LinearLayout.LayoutParams(dp(26), LinearLayout.LayoutParams.WRAP_CONTENT)
+                    })
+                    line.addView(TextView(ctx).apply {
+                        text = if (note != null) "${row.title}  ·  $note" else row.title
+                        textSize = 15f
+                        setTextColor(Color.WHITE)
+                        alpha = if (note != null) 0.5f else 1f
+                        layoutParams = LinearLayout.LayoutParams(
+                            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                        )
+                    })
+                    line.addView(arrow("▲", index > 0) {
+                        CinemaBoxRows.move(prefs, row, -1)
+                        render()
+                    })
+                    line.addView(arrow("▼", index < rows.lastIndex) {
+                        CinemaBoxRows.move(prefs, row, +1)
+                        render()
+                    })
+                    listBox.addView(line)
+                }
+            }
+            render()
+
+            val dlg = AlertDialog.Builder(ctx).create()
+
+            card.addView(TextView(ctx).apply {
+                text = "إعادة الترتيب الافتراضي"
+                textSize = 13.5f
+                setTextColor(0xFF8A8AA0.toInt())
+                gravity = Gravity.CENTER
+                setPadding(0, dp(10), 0, dp(6))
+                setOnClickListener {
+                    CinemaBoxRows.resetOrder(prefs)
+                    render()
+                }
+            })
+            card.addView(Button(ctx).apply {
+                text = "تم"
+                setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+                textSize = 15f
+                isAllCaps = false
+                stateListAnimator = null
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF2AABEE.toInt(), 0xFF1D86C9.toInt())
+                ).apply { cornerRadius = dp(24).toFloat() }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
+                )
+                setOnClickListener { dlg.dismiss() }
+            })
+
+            dlg.setView(card)
+            dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            dlg.show()
         }
 
         private fun showLoginDialog() {

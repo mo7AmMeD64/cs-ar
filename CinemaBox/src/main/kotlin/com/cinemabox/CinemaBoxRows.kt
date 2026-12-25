@@ -37,6 +37,39 @@ object CinemaBoxRows {
 
     val all: List<Row> = sections + collections
 
+    private const val KEY_ORDER = "cinemabox_row_order"
+
+    /**
+     * كل الصفوف بالترتيب الذي اختاره المستخدم.
+     * الصفوف التي لم تُرتَّب بعد (مثلاً صف جديد في تحديث) تأتي في النهاية بترتيبها الافتراضي.
+     */
+    fun ordered(prefs: SharedPreferences): List<Row> {
+        val saved = prefs.getString(KEY_ORDER, null)
+            ?.split(',')?.filter { it.isNotBlank() } ?: emptyList()
+        val byData = all.associateBy { it.data }
+        val head = saved.mapNotNull { byData[it] }.distinct()
+        return head + all.filter { it !in head }
+    }
+
+    fun saveOrder(prefs: SharedPreferences, rows: List<Row>) {
+        prefs.edit().putString(KEY_ORDER, rows.joinToString(",") { it.data }).apply()
+    }
+
+    fun resetOrder(prefs: SharedPreferences) {
+        prefs.edit().remove(KEY_ORDER).apply()
+    }
+
+    /** يحرّك [row] خطوة واحدة: delta = -1 للأعلى، +1 للأسفل. */
+    fun move(prefs: SharedPreferences, row: Row, delta: Int) {
+        val list = ordered(prefs).toMutableList()
+        val from = list.indexOfFirst { it.data == row.data }
+        val to = from + delta
+        if (from < 0 || to !in list.indices) return
+        val moved = list.removeAt(from)
+        list.add(to, moved)
+        saveOrder(prefs, list)
+    }
+
     fun prefKey(row: Row): String = "cinemabox_show_" + row.data.replace(':', '_')
 
     fun isEnabled(prefs: SharedPreferences, row: Row): Boolean =
