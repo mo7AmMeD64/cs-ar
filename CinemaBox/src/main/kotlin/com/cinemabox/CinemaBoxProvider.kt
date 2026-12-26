@@ -168,7 +168,7 @@ class CinemaBoxProvider(private val context: Context) : MainAPI() {
         ) ?: return emptyList<SearchResponse>() to false
 
         val cards = res.cardList()
-        val items = cards.mapNotNull { it.toSearch() }.distinctBy { it.url }
+        val items = cards.mapNotNull { it.toSearch(it.str("category_name")) }.distinctBy { it.url }
 
         // Same pagination block as /search; without it, a full page means there may be more.
         val totalPages = res.obj("pagination")?.str("total_pages")?.toIntOrNull()
@@ -289,6 +289,12 @@ class CinemaBoxProvider(private val context: Context) : MainAPI() {
             } ?: emptyList()
 
             return newHomePageResponse(lists, false)
+        }
+
+        // New Anime: newest shows of the anime category (id 8), paged like a collection.
+        if (request.data == CinemaBoxRows.NEW_ANIME) {
+            val (items, hasNext) = cardPage("categories/8/shows/more", page)
+            return newHomePageResponse(request, items, hasNext)
         }
 
         // Favorites of the logged-in account: paged like a collection (infinite scroll + "view more").

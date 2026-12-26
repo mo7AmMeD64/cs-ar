@@ -13,11 +13,15 @@ object CinemaBoxRows {
     /** صف المفضلة: يظهر فقط بعد تسجيل الدخول (بيانات الصف = "favorites"). */
     const val FAVORITES = "favorites"
 
+    /** صف New Anime: أحدث الأنمي (categories/8/shows/more). */
+    const val NEW_ANIME = "new_anime"
+
     val sections = listOf(
         Row("home", "الرئيسية"),
         Row("18", "أفلام"),
         Row("20", "مسلسلات"),
         Row("8", "أنمي"),
+        Row(NEW_ANIME, "New Anime"),
         Row("9", "برامج تلفزيونية"),
         Row("39", "كرتون"),
         Row("50", "رمضان"),
