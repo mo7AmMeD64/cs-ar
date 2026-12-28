@@ -35,7 +35,7 @@
       "Anime",
       "Cartoon"
     ],
-    "version": 2,
+    "version": 5,
     "internalName": "CinemaBox",
     "url": "https://raw.githubusercontent.com/mo7AmMeD64/cs-ar/main/repo/CinemaBox.cs3",
     "name": "Cinema Box"
@@ -165,7 +165,7 @@
     "iconUrl": "https://img.utdstc.com/icon/dc7/59a/dc759aeb96e27c35acb29d74236106db8181ee6c6730c67002d710f1e54c2a1d:200",
     "apiVersion": 1,
     "repositoryUrl": "https://github.com/mo7AmMeD64/cs-ar",
-    "fileSize": 92416,
+    "fileSize": 34229,
     "status": 1,
     "language": "hi",
     "authors": [
@@ -175,7 +175,7 @@
       "Movie",
       "TvSeries"
     ],
-    "version": 52,
+    "version": 55,
     "internalName": "MovieBoxProvider",
     "url": "https://raw.githubusercontent.com/mo7AmMeD64/cs-ar/main/repo/MovieBoxProvider.cs3",
     "name": "MovieBox"
@@ -415,7 +415,7 @@
       "Anime",
       "TvChannel"
     ],
-    "version": 3,
+    "version": 4,
     "internalName": "OscarTv",
     "url": "https://raw.githubusercontent.com/mo7AmMeD64/cs-ar/main/repo/OscarTv.cs3",
     "name": "Oscar TV"
