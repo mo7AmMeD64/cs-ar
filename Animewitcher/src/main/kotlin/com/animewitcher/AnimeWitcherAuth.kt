@@ -67,15 +67,14 @@ object AnimeWitcherAuth {
     }
 
     /**
-     * التطبيق يحفظ المفضلة في users/{معرّف مستند المستخدم}/fav_anime،
-     * ومعرّف المستند ليس دائماً هو uid، لذلك نبحث عنه بالحقل uid.
+     * التطبيق يحفظ المفضلة في users/{معرّف مستند المستخدم}/fav_anime.
+     * قواعد Firestore تقبل نفس استعلام التطبيق فقط: uid == ... مع limit 2.
      */
-    private suspend fun userDocIds(prefs: SharedPreferences, token: String): Pair<Int, List<String>> {
-        val uid = prefs.getString(UID, "").orEmpty()
+    private suspend fun queryUsers(field: String, value: String, token: String): Pair<String, List<String>> {
         val query = JSONObject(
-            """{"structuredQuery":{"from":[{"collectionId":"users"}],"limit":5,
-               "where":{"fieldFilter":{"field":{"fieldPath":"uid"},"op":"EQUAL",
-               "value":{"stringValue":${JSONObject.quote(uid)}}}}}}"""
+            """{"structuredQuery":{"from":[{"collectionId":"users"}],"limit":2,
+               "where":{"fieldFilter":{"field":{"fieldPath":"$field"},"op":"EQUAL",
+               "value":{"stringValue":${JSONObject.quote(value)}}}}}}"""
         )
         val res = app.post(
             "$BASE:runQuery",
@@ -83,14 +82,26 @@ object AnimeWitcherAuth {
             requestBody = query.toString().toByteArray().toRequestBody("application/json".toMediaType()),
         )
         val found = ArrayList<String>()
+        var status = res.code.toString()
         if (res.code == 200) {
             val array = JSONArray(res.text)
             for (i in 0 until array.length()) {
                 val name = array.getJSONObject(i).optJSONObject("document")?.optString("name").orEmpty()
                 if (name.isNotBlank()) found.add(name.substringAfterLast('/'))
             }
+        } else {
+            val message = Regex("\"message\"\\s*:\\s*\"([^\"]*)\"").find(res.text)?.groupValues?.get(1)
+            status += " " + message.orEmpty()
         }
-        return res.code to found
+        return status to found
+    }
+
+    /** بحث بالـ uid ثم بالإيميل. */
+    private suspend fun userDocIds(prefs: SharedPreferences, token: String): Pair<String, List<String>> {
+        val byUid = queryUsers("uid", prefs.getString(UID, "").orEmpty(), token)
+        if (byUid.second.isNotEmpty()) return byUid
+        val byEmail = queryUsers("email", email(prefs), token)
+        return "uid: ${byUid.first} | email: ${byEmail.first}" to byEmail.second
     }
 
     private suspend fun readAll(docId: String, token: String): Pair<Int, List<JSONObject>> {
