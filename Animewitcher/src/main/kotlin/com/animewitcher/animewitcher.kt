@@ -14,7 +14,7 @@ import java.net.URLEncoder
 import java.util.*
 import kotlin.collections.HashMap
 
-class AnimeWitcherProvider : MainAPI() {
+class AnimeWitcherProvider(private val prefs: android.content.SharedPreferences) : MainAPI() {
     override var mainUrl = "https://animewitcher.com"
     override var name = "AnimeWitcher"
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
@@ -145,7 +145,46 @@ class AnimeWitcherProvider : MainAPI() {
             logd("❌ [Firestore Keys] Failed to refresh keys. Error: ${e.message}")
         }
     }
+    override val mainPage: List<MainPageData>
+        get() = if (AnimeWitcherAuth.isLoggedIn(prefs)) {
+            mainPageOf("favorites" to "المفضلة ❤", "recent" to "أحدث الحلقات")
+        } else {
+            mainPageOf("recent" to "أحدث الحلقات")
+        }
+
+    private suspend fun favoritesPage(page: Int): Pair<List<SearchResponse>, Boolean> {
+        val docs = AnimeWitcherAuth.favorites(prefs)
+        val from = (page - 1).coerceAtLeast(0) * 30
+        val items = docs.drop(from).take(30).mapNotNull { doc ->
+            val docId = doc.optString("name").substringAfterLast('/')
+            val fields = doc.optJSONObject("fields") ?: JSONObject()
+            fun field(key: String): String? = fields.optJSONObject(key)?.let {
+                it.optString("stringValue").ifEmpty { it.optString("referenceValue") }
+            }?.takeIf { it.isNotBlank() }
+
+            val id = (field("anime_id") ?: field("objectID") ?: field("doc_ref") ?: field("anime_ref") ?: docId)
+                .substringAfterLast('/')
+            var title = field("name") ?: field("anime_name") ?: field("title")
+            var poster = field("poster_uri") ?: field("poster_url")
+            if (title == null || poster == null) {
+                getAlgoliaObjectByPost("series", id)?.let { series ->
+                    title = series.optString("name").ifEmpty { title }
+                    poster = series.optString("poster_uri").ifEmpty { poster }
+                }
+            }
+            title?.let { name ->
+                val url = "$mainUrl/watch/${URLEncoder.encode(id, "utf-8")}"
+                newAnimeSearchResponse(name, url, TvType.Anime) { this.posterUrl = poster }
+            }
+        }
+        return items to (docs.size > from + 30)
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse = withContext(Dispatchers.IO) {
+        if (request.data == "favorites") {
+            val (items, hasNext) = favoritesPage(page)
+            return@withContext newHomePageResponse(request, items, hasNext)
+        }
         val indexName = "recent"
         val pageParam = (page - 1).coerceAtLeast(0)
 
@@ -174,7 +213,7 @@ class AnimeWitcherProvider : MainAPI() {
             val url = "$mainUrl/watch/${URLEncoder.encode(animeId, "utf-8")}?data=$fullData"
             list.add(newAnimeSearchResponse(title, url, TvType.Anime) { this.posterUrl = poster })
         }
-        return@withContext newHomePageResponse("أحدث الحلقات", list)
+        return@withContext newHomePageResponse(request, list, list.isNotEmpty())
     }
 
     override suspend fun search(query: String): List<SearchResponse> = withContext(Dispatchers.IO) {
