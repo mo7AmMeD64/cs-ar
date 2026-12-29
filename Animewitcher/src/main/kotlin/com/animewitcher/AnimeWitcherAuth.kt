@@ -3,6 +3,9 @@ package com.animewitcher
 import android.content.SharedPreferences
 import com.lagradost.cloudstream3.app
 import kotlinx.coroutines.CancellationException
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -19,7 +22,7 @@ object AnimeWitcherAuth {
     private const val REFRESH = "aw_refresh_token"
     private const val UID = "aw_uid"
     private const val EMAIL = "aw_email"
-    private const val PATH = "aw_fav_path"
+    private const val PATH = "aw_user_doc_id"
 
     fun isLoggedIn(prefs: SharedPreferences) = !prefs.getString(REFRESH, null).isNullOrBlank()
     fun email(prefs: SharedPreferences) = prefs.getString(EMAIL, "").orEmpty()
@@ -63,64 +66,80 @@ object AnimeWitcherAuth {
         return JSONObject(res.text).optString("id_token").takeIf { it.isNotBlank() }
     }
 
-    /** الأماكن المحتملة للمفضلة (اسماء المجموعات مأخوذة من التطبيق الأصلي). */
-    private fun candidates(prefs: SharedPreferences): List<String> {
-        val ids = listOf(prefs.getString(UID, "").orEmpty(), email(prefs))
-            .filter { it.isNotBlank() }
-            .map { URLEncoder.encode(it, "UTF-8") }
-        return listOf("fav_anime", "user_fav").flatMap { sub ->
-            listOf("users_ver2", "users").flatMap { root -> ids.map { "$root/$it/$sub" } }
+    /**
+     * التطبيق يحفظ المفضلة في users/{معرّف مستند المستخدم}/fav_anime،
+     * ومعرّف المستند ليس دائماً هو uid، لذلك نبحث عنه بالحقل uid.
+     */
+    private suspend fun userDocIds(prefs: SharedPreferences, token: String): Pair<Int, List<String>> {
+        val uid = prefs.getString(UID, "").orEmpty()
+        val query = JSONObject(
+            """{"structuredQuery":{"from":[{"collectionId":"users"}],"limit":5,
+               "where":{"fieldFilter":{"field":{"fieldPath":"uid"},"op":"EQUAL",
+               "value":{"stringValue":${JSONObject.quote(uid)}}}}}}"""
+        )
+        val res = app.post(
+            "$BASE:runQuery",
+            headers = mapOf("Authorization" to "Bearer $token"),
+            requestBody = query.toString().toByteArray().toRequestBody("application/json".toMediaType()),
+        )
+        val found = ArrayList<String>()
+        if (res.code == 200) {
+            val array = JSONArray(res.text)
+            for (i in 0 until array.length()) {
+                val name = array.getJSONObject(i).optJSONObject("document")?.optString("name").orEmpty()
+                if (name.isNotBlank()) found.add(name.substringAfterLast('/'))
+            }
         }
+        return res.code to found
     }
 
-    private suspend fun get(path: String, token: String): Pair<Int, JSONObject> {
-        val res = app.get("$BASE/$path", headers = mapOf("Authorization" to "Bearer $token"))
-        return res.code to JSONObject(res.text)
-    }
-
-    private suspend fun readAll(path: String, token: String): List<JSONObject> {
+    private suspend fun readAll(docId: String, token: String): Pair<Int, List<JSONObject>> {
         val all = ArrayList<JSONObject>()
         var page = ""
+        var status: Int
         do {
-            val (code, json) = get("$path?pageSize=300$page", token)
-            if (code != 200) break
+            val res = app.get(
+                "$BASE/users/${URLEncoder.encode(docId, "UTF-8")}/fav_anime?pageSize=300&orderBy=date%20desc$page",
+                headers = mapOf("Authorization" to "Bearer $token"),
+            )
+            status = res.code
+            if (status != 200) break
+            val json = JSONObject(res.text)
             val docs = json.optJSONArray("documents") ?: break
             for (i in 0 until docs.length()) all.add(docs.getJSONObject(i))
             val next = json.optString("nextPageToken")
             page = if (next.isBlank()) "" else "&pageToken=" + URLEncoder.encode(next, "UTF-8")
-        } while (page.isNotEmpty() && all.size < 1500)
-        return all
+        } while (page.isNotEmpty() && all.size < 3000)
+        return status to all
     }
 
-    /** وثائق المفضلة من أول مسار يحتوي بيانات. */
+    /** وثائق المفضلة (الأحدث أولاً). */
     suspend fun favorites(prefs: SharedPreferences): List<JSONObject> {
         val token = idToken(prefs) ?: return emptyList()
-        val saved = prefs.getString(PATH, null)
-        for (path in listOfNotNull(saved) + candidates(prefs)) {
-            val docs = readAll(path, token)
+        prefs.getString(PATH, null)?.let { saved ->
+            val docs = readAll(saved, token).second
+            if (docs.isNotEmpty()) return docs
+        }
+        val ids = userDocIds(prefs, token).second + prefs.getString(UID, "").orEmpty()
+        for (id in ids.filter { it.isNotBlank() }.distinct()) {
+            val docs = readAll(id, token).second
             if (docs.isNotEmpty()) {
-                prefs.edit().putString(PATH, path).apply()
+                prefs.edit().putString(PATH, id).apply()
                 return docs
             }
         }
         return emptyList()
     }
 
-    /** تقرير تشخيصي: أسماء الحقول فقط، بدون قيم أو توكنات. */
+    /** تقرير تشخيصي بدون قيم أو توكنات. */
     suspend fun report(prefs: SharedPreferences): String = try {
         val token = idToken(prefs)
         if (token == null) "تعذّر تجديد الجلسة، سجّل الدخول مجدداً" else {
-            val uid = prefs.getString(UID, "").orEmpty()
-            val paths = listOf("users_ver2/$uid", "users/$uid") + candidates(prefs)
-            val lines = ArrayList<String>()
-            for (path in paths) {
-                val (code, json) = get(path, token)
-                val docs = json.optJSONArray("documents")
-                val fields = (docs?.optJSONObject(0) ?: json).optJSONObject("fields")
-                val names = fields?.keys()?.asSequence()?.joinToString(",").orEmpty()
-                val shown = path.replace(uid, "{uid}")
-                    .replace(URLEncoder.encode(email(prefs), "UTF-8"), "{email}")
-                lines.add("$shown -> $code docs=${docs?.length() ?: 0} [$names]")
+            val (code, ids) = userDocIds(prefs, token)
+            val lines = arrayListOf("بحث المستخدم -> $code وجد=${ids.size}")
+            ids.forEachIndexed { i, id ->
+                val (status, docs) = readAll(id, token)
+                lines.add("حساب ${i + 1}: fav_anime -> $status عدد=${docs.size}")
             }
             lines.joinToString("\n")
         }

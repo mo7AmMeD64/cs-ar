@@ -155,15 +155,15 @@ class AnimeWitcherProvider(private val prefs: android.content.SharedPreferences)
     private suspend fun favoritesPage(page: Int): Pair<List<SearchResponse>, Boolean> {
         val docs = AnimeWitcherAuth.favorites(prefs)
         val from = (page - 1).coerceAtLeast(0) * 30
-        val items = docs.drop(from).take(30).mapNotNull { doc ->
+        val items = docs.drop(from).take(30).amap { doc ->
             val docId = doc.optString("name").substringAfterLast('/')
             val fields = doc.optJSONObject("fields") ?: JSONObject()
             fun field(key: String): String? = fields.optJSONObject(key)?.let {
                 it.optString("stringValue").ifEmpty { it.optString("referenceValue") }
             }?.takeIf { it.isNotBlank() }
 
-            val id = (field("anime_id") ?: field("objectID") ?: field("doc_ref") ?: field("anime_ref") ?: docId)
-                .substringAfterLast('/')
+            // anime_doc_id = "anime_list/<اسم الأنمي>"
+            val id = field("anime_doc_id")?.substringAfter("anime_list/") ?: docId
             var title = field("name") ?: field("anime_name") ?: field("title")
             var poster = field("poster_uri") ?: field("poster_url")
             if (title == null || poster == null) {
@@ -177,7 +177,7 @@ class AnimeWitcherProvider(private val prefs: android.content.SharedPreferences)
                 newAnimeSearchResponse(name, url, TvType.Anime) { this.posterUrl = poster }
             }
         }
-        return items to (docs.size > from + 30)
+        return items.filterNotNull() to (docs.size > from + 30)
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse = withContext(Dispatchers.IO) {

@@ -50,7 +50,7 @@ PLUGINS = [
         "internalName": "Animewitcher",
         "name": "AnimeWitcher",
         "iconUrl": "https://raw.githubusercontent.com/Abodabodd/Oldarabrepo/refs/heads/main/img/anime_witcher_round_icon.png",
-        "version": 4,
+        "version": 5,
         "tvTypes": ["Anime"],
         "language": "ar",
     },
