@@ -84,7 +84,7 @@
     "iconUrl": "https://raw.githubusercontent.com/Abodabodd/Oldarabrepo/refs/heads/main/img/anime_witcher_round_icon.png",
     "apiVersion": 1,
     "repositoryUrl": "https://github.com/mo7AmMeD64/cs-ar",
-    "fileSize": 49289,
+    "fileSize": 48951,
     "status": 1,
     "language": "ar",
     "authors": [
@@ -93,7 +93,7 @@
     "tvTypes": [
       "Anime"
     ],
-    "version": 4,
+    "version": 5,
     "internalName": "Animewitcher",
     "url": "https://raw.githubusercontent.com/mo7AmMeD64/cs-ar/main/repo/Animewitcher.cs3",
     "name": "AnimeWitcher"
