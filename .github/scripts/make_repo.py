@@ -82,7 +82,7 @@ PLUGINS = [
         "internalName": "MovieBoxProvider",
         "name": "MovieBox",
         "iconUrl": "https://img.utdstc.com/icon/dc7/59a/dc759aeb96e27c35acb29d74236106db8181ee6c6730c67002d710f1e54c2a1d:200",
-        "version": 55,
+        "version": 56,
         "tvTypes": ["Movie", "TvSeries"],
         "language": "hi",
     },

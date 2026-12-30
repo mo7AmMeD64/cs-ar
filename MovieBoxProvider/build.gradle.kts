@@ -1,7 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
-version = 55
+version = 56
 
 cloudstream {
     description = "MovieBox — أفلام ومسلسلات مع خيار Family Watch"

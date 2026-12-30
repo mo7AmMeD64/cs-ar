@@ -41,12 +41,12 @@ class MovieBoxProvider(private val prefs: SharedPreferences) : MainAPI() {
     // ---------------------------------------------------------------- signing
 
     private fun md5(bytes: ByteArray) =
-        MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     private fun clientToken(ts: Long) = "$ts,${md5(ts.toString().reversed().toByteArray())}"
 
     private fun buildTag(): String {
-        val ts = "%013d".format(System.currentTimeMillis())
+        val ts = System.currentTimeMillis().toString().padStart(13, '0')
         val salt = "03d4b741632d136bc23e2de4c6adcdb7712f1980b619c183221801730bbd0410ormbox"
         return "$ts.${md5((salt + ts).toByteArray())}"
     }
@@ -77,7 +77,7 @@ class MovieBoxProvider(private val prefs: SharedPreferences) : MainAPI() {
     private fun headers(method: String, url: String, body: String?): Map<String, String> {
         val ts = System.currentTimeMillis()
         val tag = buildTag()
-        val info = """{"device_id":"$deviceId","os_version":"14","gaid":"1b2212c1-dadf-43c3-a0c8-bd6ce48ae22d","package_name":"com.community.oneroom","version_code":50020139,"X-Client-Build":"$tag"}"""
+        val info = """{"device_id":"$deviceId","os_version":"14","gaid":"1b2212c1-dadf-43c3-a0c8-bd6ce48ae22d","package_name":"com.community.oneroom","version_code":50020139,"X-Client-Build":"$tag","X-Family-Mode":"$restrictKid","X-Content-Mode":"0"}"""
         val map = mutableMapOf(
             "user-agent" to userAgent,
             "accept" to "application/json",
@@ -157,17 +157,25 @@ class MovieBoxProvider(private val prefs: SharedPreferences) : MainAPI() {
 
     // ---------------------------------------------------------------- family watch
 
+    private val adultWords = listOf(
+        "porn", "hentai", "ecchi", "xxx", "18+", "uncensored", "erotic", "seduc", "nude", "naked",
+        "vivamax", "ullu", "charmsukh", "kooku", "primeplay", "bhabhi", "x-rated", "nympho",
+        "lust", "sensual", "mistress", "escort", "affair", "stepmom", "step mom", "سكس", "جنس", "إباحي",
+    )
+
+    private fun isAdultText(text: String): Boolean {
+        val t = text.lowercase()
+        return adultWords.any { it in t } || Regex("\\bsex").containsMatchIn(t)
+    }
+
     private fun isAdult(item: JsonObject): Boolean {
-        val genres = item.str("genre").orEmpty().lowercase().split(",").map { it.trim() }
-        val title = item.str("title").orEmpty().lowercase()
-        val rating = item.str("contentRating").orEmpty().uppercase()
-        return genres.any { it in setOf("adult", "erotic", "erotica", "hot") } ||
-            Regex("\\bsex\\b").containsMatchIn(title) ||
-            listOf(
-                "porn", "hentai", "xxx", "seduced", "nude", "naked", "erotica", "vivamax", "ullu",
-                "charmsukh", "kooku", "primeplay", "bhabhi", "x-rated", "سكس", "جنس",
-            ).any { it in title } ||
-            rating == "R" || rating == "TV-MA"
+        val genres = item.str("genre").orEmpty().lowercase()
+        val rating = item.str("contentRating").orEmpty().uppercase().trim()
+        return listOf("adult", "erotic", "hentai", "ecchi", "porn").any { it in genres } ||
+            genres.split(",").any { it.trim() == "hot" } ||
+            isAdultText(item.str("title").orEmpty()) ||
+            listOf("hentai", "porn", "erotic").any { it in item.str("description").orEmpty().lowercase() } ||
+            rating in setOf("R", "R+", "RX", "NC-17", "TV-MA", "18", "18+", "A")
     }
 
     private fun allowed(item: JsonObject) = !familyWatch || !isAdult(item)
@@ -257,6 +265,7 @@ class MovieBoxProvider(private val prefs: SharedPreferences) : MainAPI() {
     }
 
     override suspend fun search(query: String, page: Int): SearchResponseList {
+        if (familyWatch && isAdultText(query)) return newSearchResponseList(emptyList(), false)
         val body = buildJsonObject {
             put("page", page)
             put("perPage", 20)
