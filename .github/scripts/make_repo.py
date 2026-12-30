@@ -15,6 +15,14 @@ RAW = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/repo"
 
 PLUGINS = [
     {
+        "internalName": "Bikiniflix",
+        "name": "Bikiniflix",
+        "iconUrl": "https://www.google.com/s2/favicons?domain=bikiniflix.xyz&sz=128",
+        "version": 1,
+        "tvTypes": ["Movie", "TvSeries", "Anime"],
+        "language": "ar",
+    },
+    {
         "internalName": "ShabakatyCinemana",
         "name": "Shabakaty Cinemana",
         "iconUrl": "https://pbs.twimg.com/profile_images/1555882172178907136/jismNIAg_400x400.jpg",
