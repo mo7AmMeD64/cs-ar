@@ -19,25 +19,6 @@
     "name": "Cineruv"
   },
   {
-    "iconUrl": "https://www.google.com/s2/favicons?domain=dulo.mov&sz=128",
-    "apiVersion": 1,
-    "repositoryUrl": "https://github.com/mo7AmMeD64/cs-ar",
-    "fileSize": 43323,
-    "status": 1,
-    "language": "ar",
-    "authors": [
-      "mo7AmMeD64"
-    ],
-    "tvTypes": [
-      "Movie",
-      "TvSeries"
-    ],
-    "version": 1,
-    "internalName": "Dulo",
-    "url": "https://raw.githubusercontent.com/mo7AmMeD64/cs-ar/main/repo/Dulo.cs3",
-    "name": "Dulo"
-  },
-  {
     "iconUrl": "https://www.google.com/s2/favicons?domain=miruro.tv&sz=128",
     "apiVersion": 1,
     "repositoryUrl": "https://github.com/mo7AmMeD64/cs-ar",
