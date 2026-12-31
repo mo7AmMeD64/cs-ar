@@ -1,14 +1,14 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
-version = 1
+version = 2
 
 cloudstream {
-    description = "Bikiniflix — أفلام ومسلسلات وأنمي مع ترجمة عربية عند توفرها"
+    description = "Bikiniflix — أفلام ومسلسلات مع ترجمة عربية عند توفرها"
     authors = listOf("mo7AmMeD64")
     language = "ar"
     status = 1
-    tvTypes = listOf("Movie", "TvSeries", "Anime")
+    tvTypes = listOf("Movie", "TvSeries")
 }
 
 android {

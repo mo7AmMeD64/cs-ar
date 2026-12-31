@@ -18,8 +18,8 @@ PLUGINS = [
         "internalName": "Bikiniflix",
         "name": "Bikiniflix",
         "iconUrl": "https://www.google.com/s2/favicons?domain=bikiniflix.xyz&sz=128",
-        "version": 1,
-        "tvTypes": ["Movie", "TvSeries", "Anime"],
+        "version": 2,
+        "tvTypes": ["Movie", "TvSeries"],
         "language": "ar",
     },
     {

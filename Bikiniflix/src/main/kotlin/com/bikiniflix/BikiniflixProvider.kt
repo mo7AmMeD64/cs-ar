@@ -19,7 +19,7 @@ class BikiniflixProvider(private val prefs: SharedPreferences) : MainAPI() {
     override var name = "Bikiniflix"
     override var lang = "ar"
     override val hasMainPage = true
-    override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries, TvType.Anime, TvType.AnimeMovie)
+    override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
 
     private val media = "https://media.bikiniflix.xyz"
     private val spare = "https://sub.1x2.space"
@@ -64,14 +64,11 @@ class BikiniflixProvider(private val prefs: SharedPreferences) : MainAPI() {
         if (type != "movie" && type != "tv") return null
         val id = item.optInt("id").takeIf { it > 0 } ?: return null
         val title = item.text("title") ?: item.text("name") ?: return null
+        if (isAnime(item)) return null
         val url = "$mainUrl/tmdb/$type/$id"
         val poster = image(item.text("poster_path"))
         val rating = Score.from10(item.optDouble("vote_average", 0.0).takeIf { it > 0 }?.toString())
         return when {
-            isAnime(item) -> newAnimeSearchResponse(title, url, if (type == "movie") TvType.AnimeMovie else TvType.Anime) {
-                posterUrl = poster
-                score = rating
-            }
             type == "movie" -> newMovieSearchResponse(title, url, TvType.Movie) {
                 posterUrl = poster
                 score = rating
@@ -90,8 +87,6 @@ class BikiniflixProvider(private val prefs: SharedPreferences) : MainAPI() {
         "tv|tv/popular|" to "مسلسلات شائعة",
         "movie|movie/top_rated|" to "الأعلى تقييماً (أفلام)",
         "tv|tv/top_rated|" to "الأعلى تقييماً (مسلسلات)",
-        "tv|discover/tv|&with_genres=16&with_original_language=ja" to "أنمي",
-        "movie|discover/movie|&with_genres=16&with_original_language=ja" to "أفلام أنمي",
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
@@ -123,11 +118,9 @@ class BikiniflixProvider(private val prefs: SharedPreferences) : MainAPI() {
         val poster = image(info.text("poster_path"))
         val back = image(info.text("backdrop_path"), "w1280")
         val rating = Score.from10(info.optDouble("vote_average", 0.0).takeIf { it > 0 }?.toString())
-        val anime = isAnime(info)
 
         if (type == "movie") {
-            val kind = if (anime) TvType.AnimeMovie else TvType.Movie
-            return newMovieLoadResponse(title, url, kind, "movie|$id|0|0") {
+            return newMovieLoadResponse(title, url, TvType.Movie, "movie|$id|0|0") {
                 posterUrl = poster
                 backgroundPosterUrl = back
                 plot = overview
@@ -156,7 +149,7 @@ class BikiniflixProvider(private val prefs: SharedPreferences) : MainAPI() {
                 }
             }
         }
-        return newTvSeriesLoadResponse(title, url, if (anime) TvType.Anime else TvType.TvSeries, episodes) {
+        return newTvSeriesLoadResponse(title, url, TvType.TvSeries, episodes) {
             posterUrl = poster
             backgroundPosterUrl = back
             plot = overview
@@ -245,6 +238,49 @@ class BikiniflixProvider(private val prefs: SharedPreferences) : MainAPI() {
         null
     }
 
+    private fun heightOf(width: Int) = when {
+        width >= 3000 -> 2160
+        width >= 1700 -> 1080
+        width >= 1100 -> 720
+        width >= 800 -> 480
+        width > 0 -> 360
+        else -> 0
+    }
+
+    /** رابط مستقل لكل جودة (أعلى bitrate لكل ارتفاع). */
+    private suspend fun emitQualities(url: String, master: String, callback: (ExtractorLink) -> Unit) {
+        val lines = master.lines()
+        val best = HashMap<Int, Pair<Long, String>>()
+        lines.forEachIndexed { i, line ->
+            if (!line.startsWith("#EXT-X-STREAM-INF")) return@forEachIndexed
+            val uri = lines.drop(i + 1).firstOrNull { it.isNotBlank() && !it.startsWith("#") }
+                ?: return@forEachIndexed
+            val width = Regex("RESOLUTION=(\\d+)x").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val rate = Regex("[:,]BANDWIDTH=(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            val height = heightOf(width)
+            val old = best[height]
+            if (old == null || rate > old.first) best[height] = rate to resolve(url, uri)
+        }
+
+        // الصوت في ملف منفصل: روابط الجودة وحدها تكون بلا صوت، فنبقي الرابط الأصلي.
+        val separateAudio = lines.any { it.startsWith("#EXT-X-MEDIA:") && "TYPE=AUDIO" in it && "URI=" in it }
+        val links = if (separateAudio || best.isEmpty()) listOf(0 to url)
+        else best.entries.sortedByDescending { it.key }.map { it.key to it.value.second }
+
+        for ((height, link) in links) {
+            val label = when {
+                height >= 2160 -> "$name 4K"
+                height > 0 -> "$name ${height}p"
+                else -> name
+            }
+            callback(newExtractorLink(name, label, link, ExtractorLinkType.M3U8) {
+                referer = "$mainUrl/"
+                quality = height
+                headers = siteHeaders
+            })
+        }
+    }
+
     private suspend fun source(page: String, query: String): JSONObject? =
         fetchText("$page$query", siteHeaders)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
@@ -279,22 +315,7 @@ class BikiniflixProvider(private val prefs: SharedPreferences) : MainAPI() {
         val master = fetchText(url, siteHeaders) ?: return false
         if (!master.startsWith("#EXTM3U")) return false
 
-        val width = Regex("RESOLUTION=(\\d+)x\\d+").findAll(master)
-            .mapNotNull { it.groupValues[1].toIntOrNull() }.maxOrNull() ?: 0
-        val height = when {
-            width >= 3000 -> 2160
-            width >= 1700 -> 1080
-            width >= 1100 -> 720
-            width >= 800 -> 480
-            width > 0 -> 360
-            else -> 0
-        }
-
-        callback(newExtractorLink(name, name, url, ExtractorLinkType.M3U8) {
-            referer = "$mainUrl/"
-            quality = height
-            headers = siteHeaders
-        })
+        emitQualities(url, master, callback)
 
         // الترجمات: العربية أولاً
         val captions = result.optJSONArray("captions").objects()
