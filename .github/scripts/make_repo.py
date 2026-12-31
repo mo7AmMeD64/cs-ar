@@ -15,6 +15,30 @@ RAW = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/repo"
 
 PLUGINS = [
     {
+        "internalName": "Cineruv",
+        "name": "Cineruv",
+        "iconUrl": "https://www.google.com/s2/favicons?domain=cineruv.website&sz=128",
+        "version": 1,
+        "tvTypes": ["Movie", "TvSeries"],
+        "language": "ar",
+    },
+    {
+        "internalName": "Dulo",
+        "name": "Dulo",
+        "iconUrl": "https://www.google.com/s2/favicons?domain=dulo.mov&sz=128",
+        "version": 1,
+        "tvTypes": ["Movie", "TvSeries"],
+        "language": "ar",
+    },
+    {
+        "internalName": "Bee",
+        "name": "Bee",
+        "iconUrl": "https://www.google.com/s2/favicons?domain=miruro.tv&sz=128",
+        "version": 1,
+        "tvTypes": ["Anime"],
+        "language": "ar",
+    },
+    {
         "internalName": "Bikiniflix",
         "name": "Bikiniflix",
         "iconUrl": "https://www.google.com/s2/favicons?domain=bikiniflix.xyz&sz=128",
